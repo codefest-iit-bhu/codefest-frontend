@@ -1,7 +1,6 @@
-/* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable react/prop-types */
 // eslint-disable-next-line no-unused-vars
-import React, { useState, useCallback } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "../utils/axiosInstance";
 import toast from "react-hot-toast";
@@ -11,46 +10,44 @@ const TeamRegistrationModal = ({ isOpen, onClose, event }) => {
   const [teamNameStatus, setTeamNameStatus] = useState("");
   const [buttonLoading, setButtonLoading] = useState(false);
   const navigate = useNavigate();
+  const modalOpen = useRef(false);
 
-  // Debounce utility function
-  const debounce = (func, delay) => {
-    let timeoutId;
-    return (...args) => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(() => func(...args), delay);
+  useLayoutEffect(() => {
+    modalOpen.current = isOpen;
+    return () => {
+      modalOpen.current = false;
     };
-  };
+  }, [isOpen]);
 
-  // Team name validation
-  const validateTeamName = async (name) => {
-    if (!name) {
-      setTeamNameStatus("");
-      return;
-    }
+  useEffect(() => {
+    const name = teamName.trim();
+    if (!isOpen || !name) return;
 
-    const response = await axios.post(
-      "/team/name_available",
-      { name, eventId: event.id },
-      {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await axios.post("/team/name_available", {
+          name,
+          eventId: event.id,
+        });
+        if (active) {
+          setTeamNameStatus(data.status === "success" ? "available" : "taken");
+        }
+      } catch {
+        // Axios reports the request error.
       }
-    );
+    }, 1000);
 
-    const { data } = response;
-
-    setTeamNameStatus(data.status === "success" ? "available" : "taken");
-  };
-
-  // Debounced validation
-  const debouncedValidation = useCallback(debounce(validateTeamName, 1000), []);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [event.id, isOpen, teamName]);
 
   // Handle team name input change
   const handleTeamNameChange = (e) => {
-    const name = e.target.value;
-    setTeamName(name);
-    debouncedValidation(name);
+    setTeamName(e.target.value);
+    setTeamNameStatus("");
   };
 
   // Handle team registration submission
@@ -60,22 +57,28 @@ const TeamRegistrationModal = ({ isOpen, onClose, event }) => {
     if (teamNameStatus !== "available") return;
     setButtonLoading(true);
 
-    await axios.post(
-      "/team/create",
-      {
-        teamName: teamName,
-        eventId: event.id,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+    try {
+      await axios.post(
+        "/team/create",
+        {
+          teamName: teamName.trim(),
+          eventId: event.id,
         },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+        }
+      );
+      if (modalOpen.current) {
+        toast.success("Team registered successfully");
+        navigate("/myTeams");
       }
-    );
-
-    toast.success("Team registered successfully");
-    setButtonLoading(false);
-    return navigate("/myTeams");
+    } catch {
+      // Axios reports the request error.
+    } finally {
+      if (modalOpen.current) setButtonLoading(false);
+    }
   };
 
   if (!isOpen) return null;

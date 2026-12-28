@@ -4,6 +4,7 @@ import axios from "../utils/axiosInstance";
 import toast from "react-hot-toast";
 import events from "../store/events.js";
 import Teamcardbg from "../backgrounds/team_card.jsx";
+import { getTeamCardId } from "../utils/teamCardId.js";
 
 const TeamCard = ({ team, onTeamDelete, onMemberUpdate, user, all = false }) => {
   const [isProcessing, setIsProcessing] = useState(false);
@@ -11,9 +12,10 @@ const TeamCard = ({ team, onTeamDelete, onMemberUpdate, user, all = false }) => 
   const [isChangeLeaderModalOpen, setIsChangeLeaderModalOpen] = useState(false);
   const [selectedNewLeader, setSelectedNewLeader] = useState("");
 
-  const eventName = events.find(
-    (event) => event.id === team.event.eventId
-  ).name;
+  const eventId = team.event?.eventId;
+  const event = events.find((item) => item.id === eventId);
+  const eventName = event?.name ?? (eventId ? `Event ${eventId}` : "Event unavailable");
+  const spacesRemaining = team.event?.maxMembers - members.length;
 
   const isLeader = team.teamLeader === user._id;
   useEffect(() => { }, [team.teamLeader]);
@@ -153,7 +155,11 @@ const TeamCard = ({ team, onTeamDelete, onMemberUpdate, user, all = false }) => 
         </div>
       )}
 
-      <div className="team-card font-mono" id={team.teamName}>
+      <div
+        className="team-card font-mono"
+        id={getTeamCardId(eventId ?? team._id, team.teamName)}
+        tabIndex={-1}
+      >
         <Teamcardbg />
         <div className="team-card">
           <h3 className="team-name">{team.teamName}</h3>
@@ -163,17 +169,15 @@ const TeamCard = ({ team, onTeamDelete, onMemberUpdate, user, all = false }) => 
           <p className="text-center">
             Code: <span className="highlight">{team.teamCode}</span>
           </p>
-          {(
+          {Number.isFinite(spacesRemaining) && (
             <p className="text-center">
               Space Remaining:{" "}
-              <span className="highlight">
-                {team.event.maxMembers - members.length}
-              </span>
+              <span className="highlight">{spacesRemaining}</span>
             </p>
           )}
 
           <div>
-            {!all && members.length === 1 && (team.event.maxMembers - members.length > 0) ? (
+            {!all && members.length === 1 && spacesRemaining > 0 ? (
               <p className="mt-5">Invite members by sharing code!!</p>
             ) : (
               <ul className="member-list ">
@@ -236,7 +240,11 @@ const TeamCard = ({ team, onTeamDelete, onMemberUpdate, user, all = false }) => 
             </div>
           }
 
-          <div className="flex justify-end"> <span className="font-bold">{events.find(event => event.id === team.event.eventId).date}</span></div>
+          {event?.date && (
+            <div className="flex justify-end">
+              <span className="font-bold">{event.date}</span>
+            </div>
+          )}
         </div>
       </div>
     </>

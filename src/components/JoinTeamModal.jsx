@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "../utils/axiosInstance";
 
@@ -6,23 +6,35 @@ const JoinTeamModal = ({ isOpen, onClose }) => {
   const [teamCode, setTeamCode] = useState("");
   const [error, setError] = useState("");
   const navigate = useNavigate();
+  const modalOpen = useRef(false);
+
+  useLayoutEffect(() => {
+    modalOpen.current = isOpen;
+    return () => {
+      modalOpen.current = false;
+    };
+  }, [isOpen]);
 
   const handleJoin = async () => {
     // Reset previous errors
     setError("");
 
-    const response = await axios.post(
-      "/member/join",
-      { teamCode },
-      {
-        headers: {
-          "Authorization": `Bearer ${localStorage.getItem("token")}`
+    try {
+      await axios.post(
+        "/member/join",
+        { teamCode },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
         }
+      );
+      if (modalOpen.current) navigate("/myTeams");
+    } catch (error) {
+      if (modalOpen.current) {
+        setError(error.response?.data?.error || "Unable to join team. Try again.");
       }
-    );
-
-    navigate("/myTeams");
-
+    }
   };
 
   if (!isOpen) return null;
