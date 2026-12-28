@@ -57,7 +57,9 @@ export const Event = () => {
 
     async function loadEvent() {
       try {
-        const { data } = await axios.get(`/event/${eventId}`);
+        const { data } = await axios.get(`/event/${eventId}`, {
+          suppressErrorToast: true,
+        });
         if (data?.eventId !== eventId) {
           updateRegistration({ eventStatus: "unavailable" });
           return;
@@ -80,6 +82,7 @@ export const Event = () => {
     async function loadMembership() {
       try {
         const { data } = await axios.get(`/event/is_member/${eventId}`, {
+          suppressErrorToast: true,
           headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
         });
 

@@ -64,7 +64,9 @@ axios.interceptors.response.use(
       console.error("Error:", error.message);
       error_message = error.message;
     }
-    toast.error(error_message);
+    if (!originalRequest?.suppressErrorToast) {
+      toast.error(error_message);
+    }
     return Promise.reject(error);
   }
 );

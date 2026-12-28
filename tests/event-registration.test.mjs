@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { transformFileSync } from "@swc/core";
+import axiosLib from "axios";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import catalog from "../src/store/events.js";
@@ -21,6 +22,32 @@ function compileComponent(path) {
 const compiledEvent = compileComponent("routes/Event");
 const compiledMyTeams = compileComponent("routes/MyTeams");
 const compiledJoinTeam = compileComponent("components/JoinTeamModal");
+const compiledAxios = transformFileSync(
+  fileURLToPath(new URL("../src/utils/axiosInstance.js", import.meta.url)),
+  { module: { type: "commonjs" } }
+).code.replace("import.meta.env.VITE_BACKEND_URL", '"http://localhost"');
+
+function axiosWithToastRecorder(t, adapter) {
+  const messages = [];
+  const exports = {};
+  t.mock.method(console, "error", () => {});
+  new Function("require", "exports", compiledAxios)(
+    (source) =>
+      source === "axios"
+        ? axiosLib
+        : { error: (message) => messages.push(message) },
+    exports
+  );
+  exports.default.defaults.adapter = adapter;
+  return { axios: exports.default, messages };
+}
+
+function rejectResponse(config, status, message) {
+  throw new axiosLib.AxiosError(message, undefined, config, undefined, {
+    status,
+    data: { success: false, error: message },
+  });
+}
 
 function deferred() {
   let resolve;
@@ -157,6 +184,29 @@ function eventPage(t, get, auth = { isAuthenticated: false, user: {} }) {
 const member = { isAuthenticated: true, user: { _id: "test-account" } };
 const noSignup = /Register Now!|Join Team/;
 
+test("missing Vista shows one inline error and no generic toast", async (t) => {
+  const paths = [];
+  const { axios, messages } = axiosWithToastRecorder(t, async (config) => {
+    paths.push(config.url);
+    rejectResponse(config, 404, "Event Not Found");
+  });
+  const page = eventPage(t, axios.get, member);
+  page.navigate("Vista");
+  page.render();
+  await setImmediate();
+  assert.deepEqual(paths.sort(), ["/event/3", "/event/is_member/3"]);
+  assert.equal((page.render().match(/Event unavailable/g) ?? []).length, 1);
+  assert.deepEqual(messages, []);
+});
+
+test("a failed signup request still rejects and shows its default toast", async (t) => {
+  const { axios, messages } = axiosWithToastRecorder(t, async (config) => {
+    rejectResponse(config, 400, "Registration Closed");
+  });
+  await assert.rejects(axios.post("/team/create", {}), /Registration Closed/);
+  assert.deepEqual(messages, ["Registration Closed"]);
+});
+
 test("Arithmetica treats a legacy null event response as unavailable", async (t) => {
   const page = eventPage(t, async (path) => {
     assert.equal(path, "/event/7");
@@ -191,6 +241,7 @@ test("an event network failure offers a retry and no signup", async (t) => {
   });
   page.render();
   await setImmediate();
+  assert.match(page.render(), /Unable to load event registration/i);
   assert.match(page.render(), /Retry/i);
   assert.doesNotMatch(page.render(), noSignup);
 });
