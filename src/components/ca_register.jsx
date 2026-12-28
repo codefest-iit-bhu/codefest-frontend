@@ -122,7 +122,7 @@ const CARegistration = () => {
           { label: "Contact Number", id: "contact_number", type: "tel" },
           { label: "WhatsApp Number", id: "whatsapp_number", type: "tel" },
           { label: "Branch", id: "branch", type: "text" },
-          { label: "Referred By", id: "ca_brought_by", type: "text" },
+          { label: "Referred By (optional)", id: "ca_brought_by", type: "text", optional: true },
         ].map((field) => (
           <div key={field.id} className={styles.formGroup}>
             <label htmlFor={field.id} className="block text-lg font-medium">
@@ -138,7 +138,7 @@ const CARegistration = () => {
               }
               placeholder={field.id === "ca_brought_by" ? "Referral Code or Name of the referrer" : ""}
               className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-black font-mono"
-              required
+              required={!field.optional}
             />
           </div>
         ))}
@@ -167,7 +167,7 @@ const CARegistration = () => {
                       ? "text-green-600"
                       : userRequest.status === "rejected"
                         ? "text-red-600"
-                        : "text-yellow-600"} font-mono`
+                        : "text-yellow-600"} font-mono capitalize`
                   }
                 >
                   {userRequest.status}
