@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { loginUrlFor } from "../utils/authDestination";
 import { useUser } from "../context/context";
 
 const PrivateRoute = ({ children }) => {
@@ -6,7 +7,7 @@ const PrivateRoute = ({ children }) => {
 
   useEffect(() => {
     if (user && Object.keys(user).length === 0) {
-      window.location.href = "/login"
+      window.location.replace(loginUrlFor(window.location));
     }
   }, [user]);
 

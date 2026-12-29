@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import axios from "../utils/axiosInstance";
+import { authUrl, safeReturnTo } from "../utils/authDestination";
 import { useUser } from "../context/context";
 import Login_Signup from "../backgrounds/Login_Signup";
 import "../App.css";
@@ -12,13 +13,12 @@ import Loader from "../components/Loader";
 export default function Signup() {
   const navigate = useNavigate();
   const { isAuthenticated } = useUser();
-  const urlParams = new URLSearchParams(window.location.search);
+  const [urlParams] = useSearchParams();
   const referralCode = urlParams.get("referralCode");
-  const [loading, setLoading] = useState(false)
-  let login_endpoint = "/login"
-  if (referralCode) {
-    login_endpoint += "?referralCode=" + referralCode
-  }
+  const returnTo = safeReturnTo(urlParams.get("returnTo"));
+  const loginUrl = authUrl("/login", { returnTo, referralCode });
+  const signupUrl = authUrl("/signup", { returnTo, referralCode });
+  const [loading, setLoading] = useState(false);
 
   const [credentials, setCredentials] = useState({
     username: "",
@@ -50,7 +50,7 @@ export default function Signup() {
         setLoading(false);
         if (response.status === 200) {
           toast.success("Email Verification sent");
-          navigate(`/verifyEmail?email=${credentials.email}`);
+          navigate(authUrl("/verifyEmail", { email: credentials.email, returnTo }));
         }
       } catch (error) {
         setLoading(false);
@@ -59,17 +59,13 @@ export default function Signup() {
   };
 
   const handleGoogleSignin = () => {
-    let endpoint = "api/v1/Oauth2/google";
-    if (referralCode) endpoint += "?referralCode=" + referralCode;
-    window.location.href = `${import.meta.env.VITE_BACKEND_URL}/${endpoint}`;
+    const endpoint = authUrl("/api/v1/Oauth2/google", { returnTo, referralCode });
+    window.location.href = `${import.meta.env.VITE_BACKEND_URL}${endpoint}`;
   };
 
   useEffect(() => {
-    if (isAuthenticated) {
-      window.location.href = "/";
-      return;
-    }
-  }, []);
+    if (isAuthenticated) window.location.replace(returnTo ?? "/");
+  }, [isAuthenticated, returnTo]);
 
   return (
     <>
@@ -83,7 +79,7 @@ export default function Signup() {
                 <div className="absolute -top-4 left-4 flex space-x-2">
                   <button
                     onClick={() => {
-                      navigate("/login");
+                      navigate(loginUrl);
                     }}
                     className="relative px-4 py-1 font-bold text-black bg-gray-400 rounded-lg hover:bg-gray-500"
                   >
@@ -91,7 +87,7 @@ export default function Signup() {
                   </button>
                   <button
                     onClick={() => {
-                      navigate("/signup");
+                      navigate(signupUrl);
                     }}
                     className="relative px-4 py-1 font-bold text-black bg-gray-100 rounded-lg"
                   >
@@ -160,7 +156,7 @@ export default function Signup() {
                     </div>
                   </div>
                   <Link
-                    to={login_endpoint}
+                    to={loginUrl}
                     className="text-blue-400 text-md underline underline-offset-2"
                   >
                     Already have an account? Click here

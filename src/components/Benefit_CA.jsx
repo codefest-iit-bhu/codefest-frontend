@@ -59,10 +59,8 @@ const BenefitsSection = () => {
               caRequestExists ? "Your Request" : "Register Now!"
             }
           </button>
-          <a href="/ca_leaderboard">
-            <button className="p-4 rounded-lg transition-all duration-500 hover:bg-gray-200 bg-white border-2 border-orange-500 text-orange-500 text-lg font-bold ml-5" onClick={() => window.location.href = "/ca-register"}>
-              CA Leaderboard
-            </button>
+          <a href="/ca_leaderboard" className="inline-block p-4 rounded-lg transition-all duration-500 hover:bg-gray-200 bg-white border-2 border-orange-500 text-orange-500 text-lg font-bold ml-5">
+            CA Leaderboard
           </a>
           {
             user?.role === "admin" &&

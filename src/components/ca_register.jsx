@@ -2,73 +2,76 @@ import React, { useState, useEffect } from "react";
 import styles from "./CARegistration.module.css";
 import axios from "../utils/axiosInstance";
 import toast from "react-hot-toast";
-import { CopyToClipboard } from 'react-copy-to-clipboard';
+import { CopyToClipboard } from "react-copy-to-clipboard";
+import { useSearchParams } from "react-router-dom";
+
+const applicationFields = {
+  institute: "",
+  userDescription: "",
+  graduation_year: "",
+  contact_number: "",
+  whatsapp_number: "",
+  branch: "",
+  ca_brought_by: "",
+};
 
 const CARegistration = () => {
-  const [formData, setFormData] = useState({
-    institute: "",
-    userDescription: "",
-    graduation_year: "",
-    contact_number: "",
-    whatsapp_number: "",
-    branch: "",
-    ca_brought_by: "",
-  });
-  const [userRequest, setUserRequest] = useState({});
-  const [referralLink, setReferralLink] = useState("");
+  const [searchParams] = useSearchParams();
+  const inviteCode = searchParams.get("referralCode") ?? "";
+  const [formData, setFormData] = useState(applicationFields);
+  const [userRequest, setUserRequest] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const fetchRequest = async () => {
-      const response = await axios.get("/ca/my", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-      setUserRequest(response.data);
-      setFormData({
-        institute: response.data.institute || "",
-        userDescription: response.data.userDescription || "",
-        graduation_year: response.data.graduation_year || "",
-        contact_number: response.data.contact_number || "",
-        whatsapp_number: response.data.whatsapp_number || "",
-        branch: response.data.branch || "",
-        ca_brought_by: response.data.ca_brought_by || "",
-      });
-      setReferralLink(window.location.origin + "/signup?referralCode=" + response.data.referralCode);
-    };
+    let active = true;
+    setUserRequest(null);
+    setLoadError(false);
+    axios.get("/ca/my", {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    }).then(({ data }) => {
+      if (!active) return;
+      const fields = Object.fromEntries(
+        Object.keys(applicationFields).map((field) => [field, data[field] ?? ""])
+      );
+      if (!data._id) fields.ca_brought_by = inviteCode;
+      setFormData(fields);
+      setUserRequest(data);
+    }).catch(() => {
+      if (active) setLoadError(true);
+    });
+    return () => { active = false; };
+  }, [inviteCode]);
 
-    fetchRequest();
-  }, []);
-
-  const handleSubmit = async (e) => {
+  const saveRequest = async (e) => {
     e.preventDefault();
-    if (userRequest && Object.keys(userRequest).length > 0) {
-      handleUpdateStatus(userRequest._id);
-    } else {
-      const response = await axios.post("/ca", formData, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-      setUserRequest(response.data);
-      toast.success("Request submitted successfully");
+    if (!userRequest || saving) return;
+    setSaving(true);
+    const config = { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } };
+    try {
+      const { _id } = userRequest;
+      const { data } = _id
+        ? await axios.patch(`/ca/${_id}`, { ...formData, status: "pending" }, config)
+        : await axios.post("/ca", formData, config);
+      setUserRequest(data);
+      setFormData((current) => ({ ...current, ca_brought_by: data.ca_brought_by ?? "" }));
+      toast.success(_id ? "Status updated" : "Request submitted successfully");
+    } catch {
+      // The API interceptor displays the error returned by the server.
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleUpdateStatus = async (id) => {
-    const updatedRequest = await axios.patch(
-      `/ca/${id}`,
-      { ...formData, status: "pending" },
-      {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      }
-    );
-    toast.success("Status updated");
-    setUserRequest(updatedRequest.data ? updatedRequest.data : {});
-    window.location.reload();
-  };
+  if (loadError) return <p role="alert">Unable to load your CA application.</p>;
+  if (!userRequest) return <p role="status">Loading your CA application…</p>;
+
+  const { referralCode } = userRequest;
+  const referralLinks = referralCode ? [
+    ["CA application invite", new URL(`/ca-register?${new URLSearchParams({ referralCode })}`, window.location.origin).href],
+    ["Account signup referral", new URL(`/signup?${new URLSearchParams({ referralCode })}`, window.location.origin).href],
+    ["Referral code", referralCode],
+  ] : [];
 
   return (
     <div
@@ -78,7 +81,7 @@ const CARegistration = () => {
       <p className="mt-2">Join us as a Campus Ambassador for CodeFest'25!</p>
 
       {/* Registration Form */}
-      <form onSubmit={handleSubmit} className={styles.form}>
+      <form onSubmit={saveRequest} className={styles.form}>
         {/* Original Fields */}
         <div className={styles.formGroup}>
           <label htmlFor="institute" className="block text-lg font-medium">
@@ -136,7 +139,7 @@ const CARegistration = () => {
               onChange={(e) =>
                 setFormData({ ...formData, [field.id]: e.target.value })
               }
-              placeholder={field.id === "ca_brought_by" ? "Referral Code or Name of the referrer" : ""}
+              placeholder={field.id === "ca_brought_by" ? "CA referral code" : ""}
               className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md text-black font-mono"
               required={!field.optional}
             />
@@ -145,9 +148,10 @@ const CARegistration = () => {
 
         <button
           type="submit"
+          disabled={saving}
           className="mt-4 bg-brown-600 text-white px-6 py-2 rounded-lg hover:bg-vermilion"
         >
-          {userRequest && Object.keys(userRequest).length > 0
+          {userRequest._id
             ? "Update Request"
             : "Submit Request"}
         </button>
@@ -156,7 +160,7 @@ const CARegistration = () => {
       {/* User Requests */}
       <div className={styles.requests}>
         <h2 className="mt-8 text-2xl font-semibold">Your Requests</h2>
-        {(userRequest && Object.keys(userRequest).length > 0) ? (
+        {userRequest._id ? (
           <div className={styles.requestList}>
             <div key={userRequest._id} className={styles.requestItem}>
               <p className="text-black font-mono">
@@ -173,32 +177,23 @@ const CARegistration = () => {
                   {userRequest.status}
                 </span>
               </p>
-              {
-                userRequest.status === "approved" &&
+              {userRequest.status === "approved" && (
                 <div className="text-black font-mono">
-                  <div className="font-bold">Referral Link: </div>
-                  <div className="flex gap-2">
-                    <span className="w-3/4 py-1 px-2 border">
-                      {referralLink}
-                    </span>
-                    <CopyToClipboard text={referralLink}
-                      onCopy={() => toast.success("Copied")}>
-                      <button className="cursor-pointer py-1 px-2 bg-orange-500 text-white rounded-lg">Copy</button>
-                    </CopyToClipboard>
-                  </div>
-                  <p className="text-sm text-gray-700 mt-2">(Share this link with new users (10 points) for signing up and make referred members participate in codefest events (10 points))</p>
-                  <p className="flex gap-2 mt-2 items-center">
-                    <span className="font-bold">Referral Code:</span><span>{referralLink.split("=")[1]}</span>
-                    <CopyToClipboard text={referralLink.split("=")[1]}
-                      onCopy={() => toast.success("Copied")}>
-                      <button className="cursor-pointer py-1 px-2 bg-orange-500 text-white rounded-lg">Copy</button>
-                    </CopyToClipboard>
-                  </p>
-                  <p className="text-sm text-gray-700 mt-2">
-                    (Share this referral code with a CA, inform them to paste this code in Referred By field and you get 30 points on their request approval)
-                  </p>
+                  {referralLinks.map(([label, value]) => (
+                    <div key={label} className="mt-2">
+                      <p className="font-bold">{label}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-all py-1 px-2 border">{value}</span>
+                        <CopyToClipboard text={value} onCopy={() => toast.success("Copied")}>
+                          <button type="button" aria-label={`Copy ${label}`} className="cursor-pointer py-1 px-2 bg-orange-500 text-white rounded-lg">
+                            Copy
+                          </button>
+                        </CopyToClipboard>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              }
+              )}
               {userRequest.status === "rejected" && (
                 <>
                   <p className="text-black font-mono">
@@ -206,7 +201,8 @@ const CARegistration = () => {
                     {userRequest.adminMessage || "N/A"}
                   </p>
                   <button
-                    onClick={() => handleUpdateStatus(userRequest._id)}
+                    onClick={saveRequest}
+                    disabled={saving}
                     className="mt-2 bg-yellow-500 font-bold text-white px-4 py-2 rounded-lg hover:bg-yellow-600"
                   >
                     Mark as Done

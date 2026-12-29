@@ -1,18 +1,19 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { authUrl, safeReturnTo } from "../utils/authDestination";
 
 const BackendRedirection = () => {
 
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
+    const returnTo = safeReturnTo(urlParams.get("returnTo"));
     const token = urlParams.get("token");
     const refreshToken = urlParams.get("refreshToken");
     if (token && refreshToken) {
       localStorage.setItem("token", token);
       localStorage.setItem("refreshToken", refreshToken);
-      window.location.href = "/"
+      window.location.replace(returnTo ?? "/");
     } else {
-      window.location.href = "/login"
+      window.location.replace(authUrl("/login", { returnTo }));
     }
   }, []);
   return <div></div>;

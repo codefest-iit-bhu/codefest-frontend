@@ -4,31 +4,26 @@ import Navbar from "../components/Navbar";
 import Loader from "../components/Loader";
 
 const CALeaderboard = () => {
-  const [leaderboard, setLeaderborad] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [scoring, setScoring] = useState(null);
+  const [status, setStatus] = useState("loading");
   useEffect(() => {
     async function fetchData() {
-      setLoading(true);
       try {
-        const response = await axios.get("/ca/leaderboard");
-        const data = response.data;
-        let currentRank = 1;
-        let board = [];
-        for (let i = 0; i < data.length; i++) {
-          let rank;
-          if (i > 0 && data[i].points === data[i - 1].points) {
-            rank = currentRank;
-          } else {
-            rank = i + 1;
-          }
-          currentRank = rank;
-          board.push({ ...data[i], rank });
-        }
-        setLeaderborad(board);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
+        const { data } = await axios.get("/ca/leaderboard", {
+          params: { includeScoring: true },
+          suppressErrorToast: true,
+        });
+        const entries = Array.isArray(data) ? data : data.entries;
+        let rank = 0;
+        setLeaderboard(entries.map((entry, index) => {
+          if (index === 0 || entry.points !== entries[index - 1].points) rank = index + 1;
+          return { ...entry, rank };
+        }));
+        setScoring(data.scoring ?? null);
+        setStatus("loaded");
+      } catch {
+        setStatus("error");
       }
     }
     fetchData();
@@ -53,17 +48,23 @@ const CALeaderboard = () => {
             </li>
           </ul>
         </section>
-        <p className="font-mono mt-5 ">
-          <span className="font-bold text-l text-lime-400">Updated Point System: </span>
-          +30 for each CA referred, +10 for each user referred and +15 for
-          participation of a referred member in an event.{" "}
-        </p>
+        {scoring && (
+          <ul className="font-mono mt-5" aria-label="CA referral scoring">
+            <li>+{scoring.caApplicationApproval} for each approved CA application referral</li>
+            <li>+{scoring.accountSignup} for each completed account signup referral</li>
+            <li>+{scoring.eventRegistration} for each referred event-team registration</li>
+          </ul>
+        )}
         <p className="font-mono mt-5 ">
           <span className="font-bold text-l text-red-500">UNFAIR means</span>  (registering through fake emails etc) to get points will lead to <span className="font-bold text-l text-red-500">rejection of your CA position.</span>
         </p>
 
-        {loading ? (
+        {status === "loading" ? (
           <Loader />
+        ) : status === "error" ? (
+          <p role="alert" className="font-mono mt-4">Unable to load the CA leaderboard.</p>
+        ) : leaderboard.length === 0 ? (
+          <p className="font-mono mt-4">No campus ambassadors on the leaderboard yet.</p>
         ) : (
           <table className="table-auto border border-gray-300 px-6 w-full md:px-0 md:w-3/4 mt-4">
             <thead>

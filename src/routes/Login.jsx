@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { REFRESH_TOKEN } from "../constants";
 import toast from "react-hot-toast";
 import axios from "../utils/axiosInstance";
+import { authUrl, safeReturnTo } from "../utils/authDestination";
 import { useUser } from "../context/context";
 import GoogleLogo from "/google.svg";
 import Background from "../backgrounds/Background";
@@ -15,43 +16,46 @@ export default function Login() {
     password: "",
   });
   const { isAuthenticated } = useUser();
-  const urlParams = new URLSearchParams(window.location.search);
+  const [urlParams] = useSearchParams();
   const referralCode = urlParams.get("referralCode");
+  const returnTo = safeReturnTo(urlParams.get("returnTo"));
+  const loginUrl = authUrl("/login", { returnTo, referralCode });
+  const signupUrl = authUrl("/signup", { returnTo, referralCode });
 
   const handleCredentials = (e) => {
     setCredentials({ ...credentials, [e.target.name]: e.target.value });
   };
 
   const handleGoogleLogin = () => {
-    let endpoint = "api/v1/Oauth2/google";
-    if (referralCode) endpoint += "?referralCode=" + referralCode;
-    window.location.href = `${import.meta.env.VITE_BACKEND_URL}/${endpoint}`;
+    const endpoint = authUrl("/api/v1/Oauth2/google", { returnTo, referralCode });
+    window.location.href = `${import.meta.env.VITE_BACKEND_URL}${endpoint}`;
   };
 
   const handleLogin = async () => {
-    const response = await axios.post(
-      "/auth/login",
-      JSON.stringify({
-        email: credentials.email,
-        password: credentials.password,
-      })
-    );
+    try {
+      const response = await axios.post(
+        "/auth/login",
+        JSON.stringify({
+          email: credentials.email,
+          password: credentials.password,
+        })
+      );
 
-    if (response.status === 200) {
-      const { refreshToken, token } = response.data;
-      localStorage.setItem("token", token);
-      localStorage.setItem(REFRESH_TOKEN, refreshToken);
-      toast.success("Login successful");
-      window.location.href = "/";
+      if (response.status === 200) {
+        const { refreshToken, token } = response.data;
+        localStorage.setItem("token", token);
+        localStorage.setItem(REFRESH_TOKEN, refreshToken);
+        toast.success("Login successful");
+        window.location.replace(returnTo ?? "/");
+      }
+    } catch {
+      // The API interceptor displays the login error.
     }
   };
 
   useEffect(() => {
-    if (isAuthenticated) {
-      window.location.href = "/";
-      return;
-    }
-  }, []);
+    if (isAuthenticated) window.location.replace(returnTo ?? "/");
+  }, [isAuthenticated, returnTo]);
 
   return (
     <>
@@ -63,7 +67,7 @@ export default function Login() {
             <div className="absolute -top-4 left-4 flex space-x-2">
               <button
                 onClick={() => {
-                  navigate("/login");
+                  navigate(loginUrl);
                 }}
                 className="relative px-4 py-1 font-bold text-black bg-gray-100 rounded-lg"
               >
@@ -71,7 +75,7 @@ export default function Login() {
               </button>
               <button
                 onClick={() => {
-                  navigate("/signup");
+                  navigate(signupUrl);
                 }}
                 className="relative px-4 py-1 font-bold text-black bg-gray-400 rounded-lg hover:bg-gray-500"
               >
@@ -110,7 +114,7 @@ export default function Login() {
                 </div>
               </div>
               <Link
-                to="/signup"
+                to={signupUrl}
                 className="text-blue-400 text-md underline underline-offset-2 "
               >
                 Don't have an account? Click here

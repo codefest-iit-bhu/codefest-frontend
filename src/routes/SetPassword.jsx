@@ -1,14 +1,14 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { safeReturnTo } from "../utils/authDestination";
 import SetPassword from "../components/SetPassword";
 import axios from "../utils/axiosInstance";
 import Background from "../backgrounds/Background";
 
 const SetPasswordRoute = () => {
-  const navigate = useNavigate();
+  const [urlParams] = useSearchParams();
 
   const handleSetPassword = async (password) => {
-    const urlParams = new URLSearchParams(window.location.search);
     const email = urlParams.get("email");
 
     const response = await axios.post("/auth/set-password", {
@@ -19,7 +19,7 @@ const SetPasswordRoute = () => {
     const { token, refreshToken } = response.data;
     localStorage.setItem("token", token);
     localStorage.setItem("refreshToken", refreshToken);
-    navigate("/");
+    window.location.replace(safeReturnTo(urlParams.get("returnTo")) ?? "/");
   };
 
   return (

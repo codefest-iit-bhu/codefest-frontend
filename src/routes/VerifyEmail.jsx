@@ -1,7 +1,8 @@
 import HeadingA from "../components/HeadingA";
 import AnimatedButton from "../components/AnimatedButton";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { safeReturnTo } from "../utils/authDestination";
 import { REFRESH_TOKEN } from "../constants";
 import toast from "react-hot-toast";
 import axios from "../utils/axiosInstance";
@@ -9,13 +10,12 @@ import PinInput from "react-pin-input";
 import Background from "../backgrounds/Background";
 
 export default function VerifyEmail() {
-  const navigate = useNavigate();
+  const [urlSearchParams] = useSearchParams();
 
   const [otp, setOtp] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const urlSearchParams = new URLSearchParams(window.location.search);
     const email = urlSearchParams.get("email");
     try {
       const response = await axios.post(
@@ -29,7 +29,7 @@ export default function VerifyEmail() {
         localStorage.setItem("token", response.data.token);
         localStorage.setItem(REFRESH_TOKEN, response.data.refreshToken);
         toast.success("Email verified successfully");
-        navigate("/");
+        window.location.replace(safeReturnTo(urlSearchParams.get("returnTo")) ?? "/");
       }
     } catch (error) {
       setOtp("")
