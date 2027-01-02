@@ -79,6 +79,7 @@ function page(path, url, overrides = {}) {
         },
         axios: axiosLib,
         "react-hot-toast": toast,
+        "react-csv": { CSVLink: ({ children }) => children },
         "react-copy-to-clipboard": {
           CopyToClipboard: ({ text, children }) =>
             React.createElement("span", { "data-copies": text }, children),
@@ -234,24 +235,45 @@ test("the callback does not follow external, ambiguous, or auth return paths", (
   }
 });
 
-test("CA application prefills an invite, allows blank, and preserves existing attribution", async () => {
-  for (const saved of [{}, { _id: "application", ca_brought_by: "SAVED" },
-    { _id: "application" }]) {
+test("a first CA application sends the invite code or an optional blank", async () => {
+  for (const removeInvite of [false, true]) {
     const requests = [];
     const api = {
-      async get(path) { assert.equal(path, "/ca/my"); return { data: saved }; },
+      async get(path) { assert.equal(path, "/ca/my"); return { data: {} }; },
       async post(path, body) { requests.push([path, body]); return { data: { ...body, _id: "application" } }; },
     };
     const ca = page("components/ca_register.jsx", invitation, { api });
     ca.render();
     await setImmediate();
     const field = find(ca.render(), (el) => el.props.id === "ca_brought_by");
-    assert.equal(field.props.value, saved._id ? saved.ca_brought_by ?? "" : "INVITE01");
+    assert.equal(field.props.value, "INVITE01");
     assert.equal(field.props.required, false);
-    if (!saved._id) {
-      field.props.onChange({ target: { value: "" } });
-      await find(ca.render(), (el) => el.type === "form").props.onSubmit(event);
-      assert.equal(requests[0][1].ca_brought_by, "");
+    if (removeInvite) field.props.onChange({ target: { value: "" } });
+    await find(ca.render(), (el) => el.type === "form").props.onSubmit(event);
+    assert.equal(requests[0][0], "/ca");
+    assert.equal(requests[0][1].ca_brought_by, removeInvite ? "" : "INVITE01");
+    assert.equal(find(ca.render(), (el) => el.props.id === "ca_brought_by"), undefined);
+  }
+});
+
+test("later invite links hide the field and leave attribution out of application updates", async () => {
+  for (const status of ["pending", "approved", "rejected"]) {
+    for (const savedCode of [undefined, "SAVED"]) {
+      const saved = { _id: "application", status, ca_brought_by: savedCode };
+      const requests = [];
+      const api = {
+        async get() { return { data: saved }; },
+        async patch(path, body) { requests.push([path, body]); return { data: saved }; },
+      };
+      const ca = page("components/ca_register.jsx", invitation, { api });
+      ca.render();
+      await setImmediate();
+      const tree = ca.render();
+      assert.equal(find(tree, (el) => el.props.id === "ca_brought_by"), undefined);
+      await find(tree, (el) => el.type === "form").props.onSubmit(event);
+      assert.equal(requests[0][0], "/ca/application");
+      assert.equal(Object.hasOwn(requests[0][1], "ca_brought_by"), false);
+      assert.equal(requests[0][1].status, status === "rejected" ? "pending" : undefined);
     }
   }
 });
@@ -268,6 +290,35 @@ test("approved CA application displays separate copyable invitation, signup link
   for (const value of [locationOrigin + "/ca-register?referralCode=CODE", locationOrigin + "/signup?referralCode=CODE", "CODE"]) {
     assert.ok(markup.includes(`data-copies="${value}"`), value);
   }
+});
+
+test("the admin dashboard refreshes all scores after a verified referral correction", async () => {
+  const application = { _id: "application", user: { name: "Applicant" }, institute: "IIT", status: "approved" };
+  const referrer = { _id: "referrer", user: { name: "Referrer" }, institute: "IIT", status: "approved", points: 0 };
+  const calls = [];
+  const api = {
+    async get(path) { calls.push(["GET", path]); return { data: [application, referrer] }; },
+    async patch(path, body) {
+      calls.push(["PATCH", path, body]);
+      referrer.points = 50;
+      return { data: application, status: 200 };
+    },
+  };
+  const dashboard = page("routes/Admin/AllCaRequests.jsx", "/allCaRequests", {
+    api, user: { user: { role: "admin" } },
+  });
+  dashboard.render();
+  await setImmediate();
+  find(dashboard.render(), (el) => el.type === "select").props.onChange({ target: { value: "all" } });
+  const tree = dashboard.render();
+  const card = find(tree, (el) => el.props.request?._id === "application");
+  await card.props.onCorrectReferral("application", "INVITE01");
+  assert.deepEqual(calls, [
+    ["GET", "/ca/all"],
+    ["PATCH", "/ca/application", { ca_brought_by: "INVITE01" }],
+    ["GET", "/ca/all"],
+  ]);
+  assert.equal(find(dashboard.render(), (el) => el.props.request?._id === "referrer").props.request.points, 50);
 });
 
 test("leaderboard link is public and the leaderboard supports rates, ties, arrays and status", async () => {

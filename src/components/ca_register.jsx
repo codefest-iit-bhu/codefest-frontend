@@ -50,12 +50,17 @@ const CARegistration = () => {
     const config = { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } };
     try {
       const { _id } = userRequest;
+      const { ca_brought_by, ...details } = formData;
+      const resubmitting = userRequest.status === "rejected";
       const { data } = _id
-        ? await axios.patch(`/ca/${_id}`, { ...formData, status: "pending" }, config)
-        : await axios.post("/ca", formData, config);
+        ? await axios.patch(
+            `/ca/${_id}`,
+            resubmitting ? { ...details, status: "pending" } : details,
+            config
+          )
+        : await axios.post("/ca", { ...details, ca_brought_by }, config);
       setUserRequest(data);
-      setFormData((current) => ({ ...current, ca_brought_by: data.ca_brought_by ?? "" }));
-      toast.success(_id ? "Status updated" : "Request submitted successfully");
+      toast.success(_id ? "Application updated" : "Request submitted successfully");
     } catch {
       // The API interceptor displays the error returned by the server.
     } finally {
@@ -126,7 +131,7 @@ const CARegistration = () => {
           { label: "WhatsApp Number", id: "whatsapp_number", type: "tel" },
           { label: "Branch", id: "branch", type: "text" },
           { label: "Referred By (optional)", id: "ca_brought_by", type: "text", optional: true },
-        ].map((field) => (
+        ].filter((field) => !userRequest._id || field.id !== "ca_brought_by").map((field) => (
           <div key={field.id} className={styles.formGroup}>
             <label htmlFor={field.id} className="block text-lg font-medium">
               {field.label}

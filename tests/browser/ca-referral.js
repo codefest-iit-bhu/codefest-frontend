@@ -159,6 +159,7 @@ async (page, { distDir, cases = [] }) => {
     ]) await tab.getByLabel(label).fill(value);
     await tab.getByRole("button", { name: "Submit Request" }).click();
     await tab.getByRole("button", { name: "Update Request" }).waitFor();
+    check(await referredBy().count() === 0, "Referred By must disappear after submission");
     const submission = calls.find(({ path }) => path === "/ca");
     check(submission && !submission.body.ca_brought_by, "Expected a blank submitted CA referral");
   });
@@ -167,7 +168,8 @@ async (page, { distDir, cases = [] }) => {
     application = oldApp;
     await seedSession();
     await tab.goto(url(invite));
-    await expectReferral("SAVED001");
+    await tab.getByRole("button", { name: "Update Request" }).waitFor();
+    check(await referredBy().count() === 0, "An existing application must hide Referred By");
     for (const destination of [
       url("/ca-register?referralCode=MYCODE01"),
       url("/signup?referralCode=MYCODE01"),

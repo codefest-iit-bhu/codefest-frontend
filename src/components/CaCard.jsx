@@ -1,7 +1,19 @@
 import { useState } from "react";
 
-const CaCard = ({ request, onApprove, onReject }) => {
-  const [adminMessage, setAdminMessage] = useState(request.adminMessage);
+const CaCard = ({ request, onApprove, onReject, onCorrectReferral }) => {
+  const [adminMessage, setAdminMessage] = useState(request.adminMessage ?? "");
+  const [referralDraft, setReferralDraft] = useState(null);
+  const [savingReferral, setSavingReferral] = useState(false);
+  const savedReferral = request.ca_brought_by ?? "";
+
+  const saveReferral = async () => {
+    setSavingReferral(true);
+    try {
+      if (await onCorrectReferral(request._id, referralDraft)) setReferralDraft(null);
+    } finally {
+      setSavingReferral(false);
+    }
+  };
 
   const handleInputChange = (e) => {
     setAdminMessage(e.target.value);
@@ -24,7 +36,6 @@ const CaCard = ({ request, onApprove, onReject }) => {
         { label: "Contact Number", key: "contact_number" },
         { label: "WhatsApp Number", key: "whatsapp_number" },
         { label: "Branch", key: "branch" },
-        { label: "Referred By", key: "ca_brought_by" },
         { label: "Referral Code", key: "referralCode" },
         { label: "Points", key: "points" },
       ].map((field) => (
@@ -48,6 +59,25 @@ const CaCard = ({ request, onApprove, onReject }) => {
             ? "text-red-600"
             : "text-yellow-600"}`}>{request["status"]}</span>
       </p>
+      <div className="mb-4">
+        <label className="block font-medium">
+          Verified CA referral code
+          <input
+            className="w-full border border-gray-300 bg-gray-50/20 rounded-lg p-2"
+            value={referralDraft ?? savedReferral}
+            onChange={(e) => setReferralDraft(e.target.value)}
+            disabled={savingReferral}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={saveReferral}
+          disabled={savingReferral || referralDraft === null || referralDraft === savedReferral}
+          className="mt-2 rounded bg-blue-700 px-3 py-2 disabled:opacity-50"
+        >
+          Save referral correction
+        </button>
+      </div>
       <textarea
         className="w-full border border-gray-300 bg-gray-50/20 rounded-lg p-2 text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
         placeholder="Add a message for the user..."

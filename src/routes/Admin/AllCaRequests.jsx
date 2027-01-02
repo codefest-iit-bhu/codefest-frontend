@@ -19,68 +19,45 @@ const AllCaRequests = () => {
     return (req.user.name.toLowerCase().includes(search.toLowerCase()) || req.institute.toLowerCase().includes(search.toLowerCase())) && (status === "all" || status === req.status)
   }
 
+  const fetchRequests = async () => {
+    const response = await axios.get("/ca/all", {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    setRequests(response.data);
+  };
+
   useEffect(() => {
     if (user.role !== "admin") {
-      return navigate("/CA");
+      navigate("/CA");
+      return;
     }
-
-    const fetchRequests = async () => {
-      const response = await axios.get("/ca/all", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      });
-      setRequests(response.data);
-    };
-
-    fetchRequests();
+    fetchRequests().catch(() => {
+      // The API interceptor reports loading errors.
+    });
   }, []);
 
-  const handleApprove = async (id, msg) => {
-    const response = await axios.patch(
-      `/ca/${id}`,
-      JSON.stringify({
-        status: "approved",
-        adminMessage: msg,
-      }),
-      {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      }
-    );
-    const updatedRequest = response.data;
-    if (response.status === 200) {
-      toast.success("Request approved");
-      setRequests(prev => prev.map(req => {
-        if (req._id === id) return updatedRequest;
-        return req;
-      }))
+  const updateRequest = async (id, changes, message) => {
+    try {
+      await axios.patch(`/ca/${id}`, changes, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      toast.success(message);
+      await fetchRequests();
+      return true;
+    } catch {
+      // The API interceptor reports update and refresh errors.
+      return false;
     }
   };
 
-  const handleReject = async (id, msg) => {
-    const response = await axios.patch(
-      `/ca/${id}`,
-      JSON.stringify({
-        status: "rejected",
-        adminMessage: msg,
-      }),
-      {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
-      }
-    );
-    const updatedRequest = response.data;
-    if (response.status === 200) {
-      toast.success("Request rejected");
-      setRequests(prev => prev.map(req => {
-        if (req._id === id) return updatedRequest;
-        return req;
-      }))
-    }
-  };
+  const handleApprove = (id, adminMessage) =>
+    updateRequest(id, { status: "approved", adminMessage }, "Request approved");
+
+  const handleReject = (id, adminMessage) =>
+    updateRequest(id, { status: "rejected", adminMessage }, "Request rejected");
+
+  const handleReferralCorrection = (id, ca_brought_by) =>
+    updateRequest(id, { ca_brought_by }, "Referral updated");
 
   // Prepare data for CSV export
   const csvHeaders = [
@@ -109,7 +86,7 @@ const AllCaRequests = () => {
     ca_brought_by: request.ca_brought_by || "N/A",
     referralCode: request.referralCode || "N/A",
     status: request.status || "N/A",
-    points: request.points || "N/A",
+    points: request.points ?? 0,
   }))
   .sort((a, b) => {
     const pointsA = Number(a.points) || 0;
@@ -151,10 +128,11 @@ const fileName = `CAReq_${status}_Till${new Date().toISOString().split("T")[0]}.
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full max-w-6xl">
           {requests.filter(filter).map((request) => (
             <CaCard
-              key={request.user}
+              key={request._id}
               request={request}
               onApprove={handleApprove}
               onReject={handleReject}
+              onCorrectReferral={handleReferralCorrection}
             />
           ))}
         </div>
